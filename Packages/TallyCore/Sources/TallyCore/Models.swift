@@ -30,6 +30,13 @@ public struct ExtractedReceipt: Codable, Hashable, Sendable {
     public var category: SpendingCategory
     /// 0...1. How much of the receipt could be understood and cross-checked.
     public var confidence: Double
+    /// Which extractor produced this result.
+    public var source: Source
+
+    public enum Source: String, Codable, Sendable {
+        case rules
+        case onDeviceAI
+    }
 
     public init(
         merchant: String,
@@ -38,7 +45,8 @@ public struct ExtractedReceipt: Codable, Hashable, Sendable {
         tax: Decimal? = nil,
         total: Decimal? = nil,
         category: SpendingCategory = .other,
-        confidence: Double = 0
+        confidence: Double = 0,
+        source: Source = .rules
     ) {
         self.merchant = merchant
         self.date = date
@@ -47,6 +55,7 @@ public struct ExtractedReceipt: Codable, Hashable, Sendable {
         self.total = total
         self.category = category
         self.confidence = confidence
+        self.source = source
     }
 }
 
@@ -76,6 +85,11 @@ public struct Receipt: Codable, Hashable, Sendable, Identifiable {
         self.tax = tax
         self.total = total
         self.category = category
+    }
+
+    /// Part of the total that the items and fees do not account for. Zero when everything adds up.
+    public var unexplainedAmount: Decimal {
+        total - items.reduce(0) { $0 + $1.price } - tax
     }
 }
 

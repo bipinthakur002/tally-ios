@@ -15,10 +15,9 @@ struct AskSpendingIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let container = try ModelContainer(for: StoredReceipt.self)
-        let stored = try container.mainContext.fetch(FetchDescriptor<StoredReceipt>())
-        let query = RuleBasedQueryParser().parse(question, now: .now)
-        let answer = SpendingAnalytics.evaluate(query, over: stored.map(\.receipt))
-        return .result(dialog: IntentDialog(stringLiteral: AnswerText.sentence(query, answer)))
+        let receipts = try SwiftDataReceiptRepository(context: container.mainContext).all()
+        let result = AskSpending()(question, over: receipts)
+        return .result(dialog: IntentDialog(stringLiteral: AnswerText.sentence(result.query, result.answer)))
     }
 }
 

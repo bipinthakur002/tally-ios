@@ -7,32 +7,28 @@ import FoundationModels
 /// Rules first (instant, free, predictable). If the totals do not reconcile and Apple's
 /// on-device model is available, ask it too and keep whichever result reconciles better.
 struct HybridExtractor: ReceiptExtracting {
-    struct Outcome {
-        var receipt: ExtractedReceipt
-        var usedAI: Bool
-    }
-
     func extract(from text: String) async throws -> ExtractedReceipt {
-        try await run(text).receipt
-    }
-
-    func run(_ text: String) async throws -> Outcome {
         let rules = try await RuleBasedExtractor().extract(from: text)
         #if canImport(FoundationModels)
-        if rules.confidence < 1.0, #available(iOS 26.0, macOS 26.0, *), OnDeviceExtractor.isAvailable,
-           let ai = try? await OnDeviceExtractor().extract(from: text),
-           ai.confidence > rules.confidence {
-            return Outcome(receipt: ai, usedAI: true)
+        // Ask the on-device model when the totals don't reconcile, or when the rules
+        // couldn't tell what kind of purchase this was.
+        if rules.confidence < 1.0 || rules.category == .other,
+           #available(iOS 26.0, macOS 26.0, *), OnDeviceExtractor.isAvailable,
+           let ai = try? await OnDeviceExtractor().extract(from: text) {
+            if ai.confidence > rules.confidence {
+                var best = ai
+                if best.category == .other, rules.category != .other { best.category = rules.category }
+                return best
+            }
+            if rules.category == .other, ai.category != .other {
+                var merged = rules
+                merged.category = ai.category
+                merged.source = .onDeviceAI
+                return merged
+            }
         }
         #endif
-        return Outcome(receipt: rules, usedAI: false)
-    }
-
-    static var aiAvailable: Bool {
-        #if canImport(FoundationModels)
-        if #available(iOS 26.0, macOS 26.0, *) { return OnDeviceExtractor.isAvailable }
-        #endif
-        return false
+        return rules
     }
 }
 
@@ -100,7 +96,8 @@ struct OnDeviceExtractor: ReceiptExtracting {
         return ExtractedReceipt(
             merchant: merchant, date: date, items: items, tax: tax, total: total,
             category: SpendingCategory(rawValue: g.category.lowercased()) ?? .other,
-            confidence: ExtractedReceipt.score(merchant: merchant, date: date, items: items, tax: tax, total: total)
+            confidence: ExtractedReceipt.score(merchant: merchant, date: date, items: items, tax: tax, total: total),
+            source: .onDeviceAI
         )
     }
 }

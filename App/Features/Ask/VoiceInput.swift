@@ -24,7 +24,7 @@ final class VoiceInput {
     private func start() async {
         error = nil
         guard await Self.authorize() else {
-            error = "Allow microphone and speech access for Tally in Settings."
+            error = "Allow microphone and speech access for Tally in Settings, then try again."
             return
         }
         guard let recognizer, recognizer.isAvailable else {
@@ -50,11 +50,15 @@ final class VoiceInput {
 
             transcript = ""
             isListening = true
-            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            task = recognizer.recognitionTask(with: request) { [weak self] result, taskError in
                 Task { @MainActor in
-                    guard let self else { return }
+                    // Ignore callbacks that arrive after the person already stopped.
+                    guard let self, self.isListening else { return }
                     if let result { self.transcript = result.bestTranscription.formattedString }
-                    if error != nil || result?.isFinal == true { self.stop() }
+                    if taskError != nil, self.transcript.isEmpty {
+                        self.error = "Couldn't recognise speech. Check the microphone and try again."
+                    }
+                    if taskError != nil || result?.isFinal == true { self.stop() }
                 }
             }
         } catch {
@@ -64,7 +68,8 @@ final class VoiceInput {
     }
 
     func stop() {
-        guard isListening || engine.isRunning else { return }
+        let wasListening = isListening
+        guard wasListening || engine.isRunning else { return }
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
@@ -73,6 +78,9 @@ final class VoiceInput {
         task = nil
         isListening = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if wasListening, transcript.isEmpty, error == nil {
+            error = "I didn't hear anything. Tap the mic and try again."
+        }
     }
 
     func speak(_ text: String) {

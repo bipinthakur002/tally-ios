@@ -18,7 +18,7 @@ public struct RuleBasedQueryParser: Sendable {
         (.coffee, ["coffee", "cafe", "latte"]),
         (.groceries, ["grocery", "groceries", "supermarket"]),
         (.dining, ["dining", "restaurant", "restaurants", "eating out", "food"]),
-        (.transport, ["transport", "uber", "taxi", "fuel", "petrol"]),
+        (.transport, ["transport", "taxi", "fuel", "petrol"]),
         (.health, ["health", "pharmacy", "medical"]),
         (.shopping, ["shopping", "clothes"]),
         (.entertainment, ["entertainment", "movies", "cinema"]),
@@ -26,13 +26,26 @@ public struct RuleBasedQueryParser: Sendable {
         (.travel, ["travel", "hotel", "flights"]),
     ]
 
-    public func parse(_ question: String, now: Date) -> SpendingQuery {
+    /// Words that look like a store name after "on/at/from" but are not one.
+    private static let notAStore: Set<String> = [
+        "average", "total", "all", "everything", "it", "me", "my", "this", "that", "the", "a", "an",
+        "food", "groceries", "shopping", "travel", "health",
+    ]
+
+    /// First words of store names too common to identify a store on their own.
+    private static let genericFirstWords: Set<String> = [
+        "fresh", "city", "metro", "super", "star", "new", "royal", "the", "grand", "good", "best",
+    ]
+
+    /// - Parameter merchants: store names from the person's own receipts, so
+    ///   "how much on Swiggy" works for any store they have actually used.
+    public func parse(_ question: String, now: Date, merchants: [String] = []) -> SpendingQuery {
         let text = question.lowercased()
         var query = SpendingQuery()
 
         if text.contains("how many") || text.contains("number of") {
             query.metric = .count
-        } else if text.contains("average") || text.contains("on average") {
+        } else if text.contains("average") {
             query.metric = .average
         }
 
@@ -42,14 +55,44 @@ public struct RuleBasedQueryParser: Sendable {
         }
 
         query.interval = interval(in: text, now: now)
-
-        if query.category == nil,
-           let match = text.firstMatch(of: /\bat ([a-z0-9' &]+?)(?= in | on | last | this | for |\?|$)/) {
-            let name = String(match.1).trimmingCharacters(in: .whitespaces)
-            if !name.isEmpty { query.merchant = name }
-        }
+        query.merchant = merchant(in: text, known: merchants, hasCategory: query.category != nil)
         return query
     }
+
+    // MARK: - Merchant
+
+    private func merchant(in text: String, known: [String], hasCategory: Bool) -> String? {
+        // 1. A store the person has actually used: full name first, then its first word.
+        let names = Array(Set(known)).sorted { $0.count > $1.count }
+        for name in names where text.contains(name.lowercased()) { return name }
+        for name in names {
+            guard let first = name.lowercased().split(separator: " ").first.map(String.init),
+                  first.count >= 4, !Self.genericFirstWords.contains(first),
+                  Self.containsWord(text, first) else { continue }
+            return name
+        }
+
+        // 2. A brand Tally recognises, even with no receipts from it yet.
+        if let brand = KnownMerchants.detect(in: text) { return brand.name }
+
+        // 3. "on X", "at X", "from X".
+        guard !hasCategory,
+              let match = text.firstMatch(of: /\b(?:at|on|from) ([a-z0-9'&. ]+?)(?= in | on | last | this | for | during | by |\?|$)/)
+        else { return nil }
+        let candidate = String(match.1).trimmingCharacters(in: .whitespacesAndNewlines)
+        let timeWords = ["month", "week", "year", "today", "yesterday"] + Self.months
+        guard !candidate.isEmpty,
+              !Self.notAStore.contains(candidate),
+              !timeWords.contains(where: { candidate.contains($0) }) else { return nil }
+        return candidate
+    }
+
+    private static func containsWord(_ text: String, _ word: String) -> Bool {
+        let pattern = "\\b" + NSRegularExpression.escapedPattern(for: word) + "\\b"
+        return text.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    // MARK: - Dates
 
     private func interval(in text: String, now: Date) -> DateInterval? {
         if text.contains("today") { return calendar.dateInterval(of: .day, for: now) }
@@ -77,5 +120,30 @@ public struct RuleBasedQueryParser: Sendable {
             return calendar.dateInterval(of: .month, for: start)
         }
         return nil
+    }
+}
+
+extension SpendingQuery {
+    /// How the question was understood, shown to the person so a wrong guess is obvious.
+    public var summary: String {
+        var parts: [String]
+        switch metric {
+        case .total: parts = ["Total spent"]
+        case .count: parts = ["Number of receipts"]
+        case .average: parts = ["Average per receipt"]
+        }
+        if let category { parts.append(category.title) }
+        if let merchant { parts.append(merchant == merchant.lowercased() ? merchant.capitalized : merchant) }
+        parts.append(interval.map(Self.describe) ?? "All time")
+        return parts.joined(separator: " · ")
+    }
+
+    private static func describe(_ interval: DateInterval) -> String {
+        let days = interval.duration / 86_400
+        if days <= 1.5 { return interval.start.formatted(.dateTime.day().month(.abbreviated).year()) }
+        if days <= 32 && days >= 27 { return interval.start.formatted(.dateTime.month(.wide).year()) }
+        if days >= 360 { return interval.start.formatted(.dateTime.year()) }
+        let end = interval.end.addingTimeInterval(-1)
+        return "\(interval.start.formatted(.dateTime.day().month(.abbreviated))) – \(end.formatted(.dateTime.day().month(.abbreviated)))"
     }
 }

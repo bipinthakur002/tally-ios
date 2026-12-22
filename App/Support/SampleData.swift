@@ -14,6 +14,8 @@ enum SampleData {
         Shop(name: "Blue Door Coffee", category: .coffee, items: ["Flat White", "Croissant", "Cold Brew"], range: 3...9),
         Shop(name: "Fresh Mart", category: .groceries, items: ["Vegetables", "Milk", "Bread", "Eggs", "Rice"], range: 25...95),
         Shop(name: "Spice Route Kitchen", category: .dining, items: ["Paneer Tikka", "Biryani", "Naan"], range: 18...60),
+        Shop(name: "Swiggy", category: .dining, items: ["Veg Biryani", "Paneer Tikka", "Garlic Naan"], range: 15...55),
+        Shop(name: "Zomato", category: .dining, items: ["Butter Chicken", "Roti", "Lassi"], range: 14...48),
         Shop(name: "Metro Cab", category: .transport, items: ["Ride"], range: 6...22),
         Shop(name: "CityCare Pharmacy", category: .health, items: ["Vitamins", "Pain Relief"], range: 8...40),
         Shop(name: "Pageturner Books", category: .shopping, items: ["Paperback", "Notebook"], range: 12...45),

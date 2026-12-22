@@ -1,11 +1,8 @@
-import SwiftData
 import SwiftUI
 import TallyCore
-import WidgetKit
 
 struct RootView: View {
-    @Environment(\.modelContext) private var context
-    @Query private var stored: [StoredReceipt]
+    @Environment(ReceiptLibrary.self) private var library
     @State private var tab = Launch.initialTab
 
     var body: some View {
@@ -21,28 +18,14 @@ struct RootView: View {
                 .tag(2)
         }
         .task {
-            // Launch options used for README screenshots: -seedSamples -tab 1
-            if Launch.seedSamples, stored.isEmpty {
-                SampleData.receipts().forEach { context.insert(StoredReceipt($0)) }
+            if Launch.seedSamples, library.receipts.isEmpty {
+                library.add(SampleData.receipts())
             }
         }
-        .onChange(of: stored.map(\.total)) { publishSnapshot() }
-        .onAppear(perform: publishSnapshot)
-    }
-
-    /// Give the widget a fresh summary whenever the data changes.
-    private func publishSnapshot() {
-        SpendingSnapshot.make(
-            from: stored.map(\.receipt),
-            currencyCode: Locale.current.currency?.identifier ?? "USD"
-        ).save()
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-}
-
-enum Launch {
-    static let seedSamples = ProcessInfo.processInfo.arguments.contains("-seedSamples")
-    static var initialTab: Int {
-        UserDefaults.standard.integer(forKey: "tab")   // reads "-tab N" from launch arguments
+        .alert("Something went wrong", isPresented: .constant(library.errorMessage != nil)) {
+            Button("OK") {}
+        } message: {
+            Text(library.errorMessage ?? "")
+        }
     }
 }
