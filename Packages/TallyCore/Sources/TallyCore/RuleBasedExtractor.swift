@@ -43,15 +43,9 @@ public struct RuleBasedExtractor: ReceiptExtracting {
 
         let category = Self.category(merchant: merchant, items: items)
 
-        var confidence = 0.0
-        if merchant != "Unknown merchant" { confidence += 0.2 }
-        if date != nil { confidence += 0.2 }
-        if total != nil { confidence += 0.2 }
-        if !items.isEmpty { confidence += 0.2 }
-        if let total, !items.isEmpty {
-            let sum = items.reduce(Decimal(0)) { $0 + $1.price } + (tax ?? 0)
-            if abs(NSDecimalNumber(decimal: sum - total).doubleValue) < 0.011 { confidence += 0.2 }
-        }
+        let confidence = ExtractedReceipt.score(
+            merchant: merchant, date: date, items: items, tax: tax, total: total
+        )
 
         return ExtractedReceipt(
             merchant: merchant, date: date, items: items, tax: tax,

@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "Tally",
+    name: "TallyCore",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "TallyCore", targets: ["TallyCore"]),
