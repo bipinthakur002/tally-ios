@@ -64,7 +64,7 @@ swift test
 
 Screenshot launch options (used for the images above): `-seedSamples`, `-tab 0|1|2`, `-ask "question"`.
 
-To run on a physical device with a free Apple ID, set your own Team under Signing for both the app and widget targets. The App Group used by the widget may need a paid developer account on device; the widget shows a placeholder if it can't read shared data.
+To run on a physical device with a free Apple ID, set your own Team under Signing for both the app and widget targets. Free accounts don't support App Groups, so device builds ship without the group: the app, scanning, voice and Siri all work, but the widget has no shared data and shows its empty state (the widget gallery preview still works). The widget gets live data in the Simulator, and on a device with a paid Apple Developer account once you point `CODE_SIGN_ENTITLEMENTS` at `Config/*.entitlements` for device builds.
 
 ## Status and limits
 
